@@ -263,6 +263,7 @@ h2 {
 
 .handover-page label { display: grid; gap: .35rem; max-width: 42rem; }
 .handover-page textarea { width: 100%; resize: vertical; }
+.sampling-entry { text-decoration: none; display: inline-flex; align-items: center; }
 .handover-form { display: grid; gap: .6rem; align-items: start; justify-items: start; margin-block: 1rem; }
 .handover-form label { min-width: min(26rem, 100%); }
 .handover-list { list-style: none; padding: 0; }

@@ -1,5 +1,7 @@
 import { listRows } from '@/data/local-store'
 import { MODULE_BY_KEY } from '@/data/modules'
+import { renderSamplingReportBody, samplingMaterialTitle } from '@/sampling/report-text'
+import type { SamplingRound } from '@/sampling/types'
 
 export const materialKinds = ['简报正文', '离线摘录', '发布清单'] as const
 export const receivingDesks = ['早班', '晚班', '发布值守'] as const
@@ -8,9 +10,9 @@ export type Desk = typeof receivingDesks[number]
 
 type Source = { module: string; row: number; title: string; state: string }
 type Material = { id: string; title: string; kind: MaterialKind; revisions: Revision[] }
-type Revision = { number: number; body: string; createdAt: string; state: '草稿' | '已核发' | '已撤回'; source?: Source }
-type Handover = { id: string; materialId: string; revision: number; desk: Desk; state: '待领取' | '已领取' | '已办结' | '已退回'; createdAt: string; receipt?: Receipt }
-type Receipt = { materialTitle: string; body: string; kind: MaterialKind; revision: number; source?: Source; receivedAt: string; resolution?: string }
+type Revision = { number: number; body: string; createdAt: string; state: '草稿' | '已核发' | '已撤回'; source?: Source; sampling?: SamplingRound }
+type Handover = { id: string; materialId: string; revision: number; desk: Desk; state: '待领取' | '已领取' | '已办结' | '已退回'; createdAt: string; receipt?: Receipt; samplingReportId?: string }
+type Receipt = { materialTitle: string; body: string; kind: MaterialKind; revision: number; source?: Source; receivedAt: string; resolution?: string; sampling?: SamplingRound }
 type Event = { id: string; at: string; action: string; target: string; desk?: Desk }
 export type ReceiptCheck = { id: string; title: string; revision: number; result: '相符' | '有出入'; note: string; checkedAt: string }
 type Ledger = { version: 1; materials: Material[]; handovers: Handover[]; events: Event[]; checks: ReceiptCheck[] }
@@ -93,6 +95,32 @@ export function reviseMaterial(key: string, body: string, source?: Source) {
   })
 }
 
+/**
+ * 用已确认的抽核报告生成交接材料（草稿第 1 版）。
+ * 正文与 sampling 快照都取自轮次冻结数据，后续重新统计不会改写。
+ * 返回新材料 id；核发与送交仍走 changeRelease / dispatchMaterial，
+ * 与普通材料共用同一套办理流程。
+ */
+export function registerSamplingMaterial(round: SamplingRound): string {
+  if (round.status !== '已确认' && round.status !== '已交接') {
+    throw new Error('只有已确认的抽核报告才能用于交接材料')
+  }
+  const body = renderSamplingReportBody(round)
+  if (!body.trim() || body.length > 60000) throw new Error('抽核报告正文长度异常')
+  const title = samplingMaterialTitle(round)
+  return update(ledger => {
+    const item: Material = {
+      id: id(),
+      title,
+      kind: '简报正文',
+      revisions: [{ number: 1, body, createdAt: now(), state: '草稿', sampling: round }],
+    }
+    ledger.materials.push(item)
+    append(ledger, '登记抽核报告材料', item.id)
+    return item.id
+  })
+}
+
 export function changeRelease(key: string, number: number, next: '已核发' | '已撤回') {
   return update(ledger => {
     const revision = revisionAt(materialAt(ledger, key), number)
@@ -103,13 +131,13 @@ export function changeRelease(key: string, number: number, next: '已核发' | '
   })
 }
 
-export function dispatchMaterial(key: string, number: number, desk: Desk) {
+export function dispatchMaterial(key: string, number: number, desk: Desk, samplingReportId?: string) {
   if (!receivingDesks.includes(desk)) throw new Error('接班席无效')
   return update(ledger => {
     const item = materialAt(ledger, key)
     const revision = revisionAt(item, number)
     if (revision.state !== '已核发') throw new Error('该版本当前未核发')
-    const transfer: Handover = { id: id(), materialId: key, revision: number, desk, state: '待领取', createdAt: now() }
+    const transfer: Handover = { id: id(), materialId: key, revision: number, desk, state: '待领取', createdAt: now(), samplingReportId }
     ledger.handovers.push(transfer)
     append(ledger, '送交接班席', transfer.id, desk)
     return transfer.id
@@ -124,7 +152,7 @@ export function receiveHandover(key: string) {
     const revision = revisionAt(material, handover.revision)
     if (revision.state !== '已核发') throw new Error('材料已失去领取资格')
     handover.receipt = { materialTitle: material.title, body: revision.body, revision: revision.number,
-      kind: material.kind, source: revision.source, receivedAt: now() }
+      kind: material.kind, source: revision.source, receivedAt: now(), sampling: revision.sampling }
     handover.state = '已领取'
     append(ledger, '领取材料', key, handover.desk)
   })

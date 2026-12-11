@@ -9,7 +9,8 @@
         <button class="btn" type="button" @click="refresh">重新统计</button>
         <button class="btn primary" type="button" @click="downloadJson">导出JSON</button>
         <button class="btn" type="button" @click="downloadCsv">导出CSV</button>
-        <button class="btn" type="button" @click="downloadSecurityReport">安全报告</button>
+        <button class="btn" type="button" data-testid="security-report" @click="downloadReport">安全报告</button>
+        <RouterLink class="btn sampling-entry" to="/sampling" data-testid="open-sampling">晚班抽核</RouterLink>
       </div>
     </header>
     <div class="stat-row">
@@ -28,13 +29,13 @@
         <tr><th>业务模块</th><th>记录总数</th><th>待处理</th><th>异常量</th><th>安全率</th></tr>
       </thead>
       <tbody>
-        <tr v-for="row in securitySummary" :key="row.module">
+        <tr v-for="row in securitySummary" :key="row.module" :data-testid="`overview-row-${row.key}`" :data-module-key="row.key">
           <td>{{ row.module }}</td>
-          <td>{{ row.total }}</td>
+          <td data-testid="overview-total">{{ row.total }}</td>
           <td>{{ row.pending }}</td>
           <td>{{ row.dangerous }}</td>
           <td>
-            <span :class="row.safeRate >= 80 ? 'pass-tag' : row.safeRate >= 50 ? 'warn-tag' : 'fail-tag'">
+            <span class="safe-rate-tag" :data-testid="`overview-rate-${row.key}`" :class="row.safeRate >= 80 ? 'pass-tag' : row.safeRate >= 50 ? 'warn-tag' : 'fail-tag'">
               {{ row.safeRate }}%
             </span>
           </td>
@@ -85,7 +86,7 @@
 import { computed, onMounted, ref } from 'vue'
 import {
   loadOverview, aggregateSecuritySummary, type SecurityAggregation,
-  downloadAllJson, downloadCrossModuleCsv, downloadSecurityReport,
+  downloadAllJson, downloadCrossModuleCsv,
   getSecurityScores, getThreatCategories,
 } from '@/api/local-service'
 import type { ModuleSecurityScore, ThreatCategoryBreakdown } from '@/domain/analysis'
@@ -126,7 +127,14 @@ function refresh() {
 
 function downloadJson() { try { downloadAllJson() } catch { /* noop */ } }
 function downloadCsv() { try { downloadCrossModuleCsv() } catch { /* noop */ } }
-function downloadReport() { try { downloadSecurityReport() } catch { /* noop */ } }
+// 点击时才动态加载安全报告专用脚本（生产构建为独立 chunk），
+// 仅打开运营概览查看模块表不会发起该脚本请求。
+async function downloadReport() {
+  try {
+    const { downloadSecurityReport } = await import('@/report/security-report')
+    downloadSecurityReport()
+  } catch { /* 报告脚本加载或下载失败时静默，避免打断概览 */ }
+}
 
 onMounted(refresh)
 </script>

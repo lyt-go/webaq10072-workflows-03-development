@@ -2,7 +2,7 @@ import { MODULE_BY_KEY } from '@/data/modules'
 import { allRows, listRows, resetRows, saveRows } from '@/data/local-store'
 import type { ActionResult, EntryRow, ModuleMeta, OverviewResult, PageResult } from '@/data/types'
 import { domainFor } from '@/domain'
-import { calculateModuleSecurityScores, analyzeSecurityTrends, detectThreatCategories, generateSecurityReport, type ModuleSecurityScore, type SecurityTrend, type ThreatCategoryBreakdown } from '@/domain/analysis'
+import { calculateModuleSecurityScores, analyzeSecurityTrends, detectThreatCategories, type ModuleSecurityScore, type SecurityTrend, type ThreatCategoryBreakdown } from '@/domain/analysis'
 
 const NEGATIVE_ACTIONS = ['撤回', '撤销', '作废', '拒绝', '驳回', '停用', '忽略', '下线', '回滚']
 
@@ -160,13 +160,13 @@ export function downloadCrossModuleCsv(): void {
   document.body.appendChild(anchor); anchor.click(); document.body.removeChild(anchor); URL.revokeObjectURL(url)
 }
 
-export interface SecurityAggregation { module: string; total: number; safe: number; dangerous: number; pending: number; safeRate: number }
+export interface SecurityAggregation { key: string; module: string; total: number; safe: number; dangerous: number; pending: number; safeRate: number }
 
 export function aggregateSecuritySummary(): SecurityAggregation[] {
   const data = allRows()
   return [...MODULE_BY_KEY.values()].map((meta) => {
     const entries = data[meta.key] ?? []; const safe = entries.filter((r) => String(r['安全判定'] ?? '') === '安全').length
-    return { module: meta.name, total: entries.length, safe, dangerous: entries.length - safe, pending: entries.filter((r) => r.pending).length, safeRate: entries.length > 0 ? Math.round((safe / entries.length) * 100) : 0 }
+    return { key: meta.key, module: meta.name, total: entries.length, safe, dangerous: entries.length - safe, pending: entries.filter((r) => r.pending).length, safeRate: entries.length > 0 ? Math.round((safe / entries.length) * 100) : 0 }
   })
 }
 
@@ -191,13 +191,8 @@ export function getThreatCategories(): ThreatCategoryBreakdown[] {
   return detectThreatCategories()
 }
 
-export function downloadSecurityReport(): void {
-  const report = generateSecurityReport()
-  const blob = new Blob([report], { type: 'text/plain;charset=utf-8' })
-  const url = URL.createObjectURL(blob)
-  const anchor = document.createElement('a'); anchor.href = url; anchor.download = `security-report-${Date.now()}.txt`
-  document.body.appendChild(anchor); anchor.click(); document.body.removeChild(anchor); URL.revokeObjectURL(url)
-}
+// 安全报告（全文 TXT）的下载逻辑已移至 @/report/security-report，
+// 由运营概览在点击「安全报告」时动态加载专用脚本，避免打开概览就拉取报告脚本。
 
 // ========== 审计追溯 ==========
 

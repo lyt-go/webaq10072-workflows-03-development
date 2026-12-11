@@ -2,6 +2,96 @@ import type { EntryRow } from './types'
 
 type SeedMap = Record<string, EntryRow[]>
 
+const SEED_EDITORS = ['张安全', '李审计', '王安全', '赵审核', '陈安全']
+
+function seedDate(i: number): string {
+  return `2026-11-${String(((i - 1) % 28) + 1).padStart(2, '0')}`
+}
+
+/**
+ * 事件属性：200 条普通登记，其中恰好 160 条「安全」。
+ * 160/200 = 80.0%，运营概览整数公布 80%。
+ */
+function buildEvent2Rows(): EntryRow[] {
+  const tags = ['div', 'span', 'button', 'input', 'form', 'a', 'body', 'section']
+  const attrs = ['onclick', 'oninput', 'onchange', 'onkeydown', 'onkeyup', 'onfocus', 'onblur', 'onsubmit', 'onmouseover', 'onmousedown', 'oncontextmenu', 'onresize', 'onscroll', 'ontouchstart', 'onpointerdown', 'ondragstart', 'oncopy', 'onwheel']
+  const rows: EntryRow[] = []
+  for (let i = 1; i <= 200; i += 1) {
+    const safe = i <= 160
+    const verdict = safe ? '安全' : i % 3 === 0 ? '需审核' : '危险'
+    rows.push({
+      id: i,
+      status: '已确认',
+      pending: false,
+      abnormal: verdict === '危险',
+      '元素标签': tags[i % tags.length],
+      '属性名称': attrs[i % attrs.length],
+      '安全判定': verdict,
+      '稿件标识': `DOC-E2-${String(i).padStart(4, '0')}`,
+      '经手编辑': SEED_EDITORS[i % SEED_EDITORS.length],
+      '登记日期': seedDate(i),
+      '备注': `事件属性普通登记第${i}条，安全判定为${verdict}`,
+    })
+  }
+  return rows
+}
+
+/**
+ * URL解析：200 条普通登记，其中恰好 159 条「安全」。
+ * 159/200 = 79.5%，四舍五入后运营概览同样整数公布 80%，
+ * 与事件属性在模块表里显示相同的 80% 与样式。
+ */
+function buildUrlRows(): EntryRow[] {
+  const safeTemplates: { url: (i: number) => string; protocol: string }[] = [
+    { url: (i) => `https://example.com/event-check/${String(i).padStart(4, '0')}`, protocol: 'https:' },
+    { url: (i) => `http://127.0.0.1:8080/local/url-${i}`, protocol: 'http:' },
+    { url: (i) => `https://cdn.inject-desk.local/assets/url-${i}.js`, protocol: 'https:' },
+    { url: (i) => `https://www.example.org/path?page=${i}`, protocol: 'https:' },
+  ]
+  const riskyTemplates: { url: (i: number) => string; protocol: string; verdict: string }[] = [
+    { url: (i) => `javascript:alert(${i})`, protocol: 'javascript:', verdict: '危险' },
+    { url: (i) => `data:text/html,<script>alert(${i})</script>`, protocol: 'data:', verdict: '危险' },
+    { url: (i) => `http://unsafe-site.example.com/login/${i}`, protocol: 'http:', verdict: '可疑' },
+    { url: (i) => `ftp://malware.example.com/payload-${i}.exe`, protocol: 'ftp:', verdict: '需审核' },
+    { url: (i) => `//evil-${i}.example.com/steal.js`, protocol: 'https:', verdict: '可疑' },
+  ]
+  const rows: EntryRow[] = []
+  for (let i = 1; i <= 200; i += 1) {
+    if (i <= 159) {
+      const template = safeTemplates[i % safeTemplates.length]
+      rows.push({
+        id: i,
+        status: '已确认',
+        pending: false,
+        abnormal: false,
+        '输入URL': template.url(i),
+        '解析协议': template.protocol,
+        '安全判定': '安全',
+        '稿件标识': `DOC-URL-${String(i).padStart(4, '0')}`,
+        '经手编辑': SEED_EDITORS[i % SEED_EDITORS.length],
+        '登记日期': seedDate(i + 3),
+        '备注': `URL解析普通登记第${i}条，安全判定为安全`,
+      })
+    } else {
+      const template = riskyTemplates[(i - 159) % riskyTemplates.length]
+      rows.push({
+        id: i,
+        status: '已确认',
+        pending: false,
+        abnormal: template.verdict === '危险',
+        '输入URL': template.url(i),
+        '解析协议': template.protocol,
+        '安全判定': template.verdict,
+        '稿件标识': `DOC-URL-${String(i).padStart(4, '0')}`,
+        '经手编辑': SEED_EDITORS[i % SEED_EDITORS.length],
+        '登记日期': seedDate(i + 3),
+        '备注': `URL解析普通登记第${i}条，安全判定为${template.verdict}`,
+      })
+    }
+  }
+  return rows
+}
+
 const base: SeedMap = {
   filter: [
     { id:1,status:'已确认',pending:false,abnormal:false,'规则标识':'XSS_SCRIPT_STRIP','匹配模式':'/<script[^>]*>[\\s\\S]*?<\\/script>/gi','替换策略':'strip_tags','稿件标识':'DOC-001','经手编辑':'张安全','登记日期':'2026-09-01','备注':'移除所有script标签' },
@@ -37,19 +127,8 @@ const rest: SeedMap = {
     { id:4,status:'草稿',pending:true,abnormal:false,'字符类别':'CSS字符','转义序列':'\\00003C','适用上下文':'CSS','稿件标识':'DOC-019','经手编辑':'赵审核','登记日期':'2026-09-19','备注':'CSS content属性转义' },
     { id:5,status:'已确认',pending:false,abnormal:false,'字符类别':'XML实体','转义序列':'&#60;','适用上下文':'XML','稿件标识':'DOC-020','经手编辑':'张安全','登记日期':'2026-09-20','备注':'XML十进制实体转义' },
   ],
-  event2: [
-    { id:1,status:'已确认',pending:false,abnormal:false,'元素标签':'div','属性名称':'onclick','安全判定':'危险','稿件标识':'DOC-021','经手编辑':'张安全','登记日期':'2026-09-21','备注':'普通div不应有onclick' },
-    { id:2,status:'已确认',pending:false,abnormal:false,'元素标签':'form','属性名称':'onsubmit','安全判定':'需审核','稿件标识':'DOC-022','经手编辑':'李审计','登记日期':'2026-09-22','备注':'表单提交事件需审核' },
-    { id:3,status:'已确认',pending:false,abnormal:false,'元素标签':'input','属性名称':'oninput','安全判定':'安全','稿件标识':'DOC-023','经手编辑':'王安全','登记日期':'2026-09-23','备注':'输入框oninput正常使用' },
-    { id:4,status:'待确认',pending:true,abnormal:false,'元素标签':'body','属性名称':'onload','安全判定':'危险','稿件标识':'DOC-024','经手编辑':'赵审核','登记日期':'2026-09-24','备注':'body onload可能存在注入' },
-  ],
-  url: [
-    { id:1,status:'已确认',pending:false,abnormal:false,'输入URL':'https://example.com/page?id=123','解析协议':'https:','安全判定':'安全','稿件标识':'DOC-025','经手编辑':'张安全','登记日期':'2026-09-25','备注':'HTTPS普通URL安全' },
-    { id:2,status:'已确认',pending:false,abnormal:false,'输入URL':'javascript:void(0)','解析协议':'javascript:','安全判定':'危险','稿件标识':'DOC-026','经手编辑':'李审计','登记日期':'2026-09-26','备注':'javascript:伪协议危险' },
-    { id:3,status:'已确认',pending:false,abnormal:true,'输入URL':'data:text/html,<script>alert(1)</script>','解析协议':'data:','安全判定':'危险','稿件标识':'DOC-027','经手编辑':'王安全','登记日期':'2026-09-27','备注':'data:URI包含内联HTML' },
-    { id:4,status:'待确认',pending:true,abnormal:false,'输入URL':'http://unsafe-site.com/login','解析协议':'http:','安全判定':'可疑','稿件标识':'DOC-028','经手编辑':'赵审核','登记日期':'2026-09-28','备注':'HTTP明文传输可疑' },
-    { id:5,status:'草稿',pending:true,abnormal:false,'输入URL':'vbscript:msgbox(\"xss\")','解析协议':'vbscript:','安全判定':'危险','稿件标识':'DOC-029','经手编辑':'陈安全','登记日期':'2026-09-29','备注':'vbscript协议危险' },
-  ],
+  event2: buildEvent2Rows(),
+  url: buildUrlRows(),
   dompur: [
     { id:1,status:'已确认',pending:false,abnormal:false,'片段来源':'innerHTML','携带节点':'div','安全判定':'安全','稿件标识':'DOC-030','经手编辑':'张安全','登记日期':'2026-09-30','备注':'innerHTML插入div安全' },
     { id:2,status:'已确认',pending:false,abnormal:false,'片段来源':'document.write','携带节点':'script','安全判定':'危险','稿件标识':'DOC-031','经手编辑':'李审计','登记日期':'2026-10-01','备注':'write+script高危' },
@@ -138,11 +217,6 @@ function appendExtra() {
   tx.sanitize?.push(
     { id:6,status:'已确认',pending:false,abnormal:false,'输入片段':'<b onmouseover="alert(1)">hover me</b>','命中规则':'XSS_ATTR_REMOVE','净化结果':'<b>hover me</b>','稿件标识':'DOC-082','经手编辑':'张安全','登记日期':'2026-09-20','备注':'移除onmouseover事件' },
     { id:7,status:'待确认',pending:true,abnormal:false,'输入片段':'<math><mi xlink:href="javascript:alert(1)">x</mi></math>','命中规则':'MATHML_XLINK_STRIP','净化结果':'<math><mi>x</mi></math>','稿件标识':'DOC-083','经手编辑':'李审计','登记日期':'2026-09-21','备注':'MathML xlink协议清理' },
-  )
-  tx.url?.push(
-    { id:6,status:'已确认',pending:false,abnormal:false,'输入URL':'//evil.com/steal.js','解析协议':'https:','安全判定':'可疑','稿件标识':'DOC-084','经手编辑':'张安全','登记日期':'2026-10-01','备注':'协议相对URL可疑' },
-    { id:7,status:'已确认',pending:false,abnormal:false,'输入URL':'https://site.com?redirect=javascript:alert(1)','解析协议':'https:','安全判定':'危险','稿件标识':'DOC-085','经手编辑':'李审计','登记日期':'2026-10-02','备注':'参数含javascript协议' },
-    { id:8,status:'待确认',pending:true,abnormal:false,'输入URL':'ftp://malware.example.com/payload.exe','解析协议':'ftp:','安全判定':'需审核','稿件标识':'DOC-086','经手编辑':'王安全','登记日期':'2026-10-03','备注':'FTP下载链接需审核' },
   )
   tx.dompur?.push(
     { id:5,status:'已确认',pending:false,abnormal:false,'片段来源':'innerHTML','携带节点':'form','安全判定':'需审核','稿件标识':'DOC-087','经手编辑':'张安全','登记日期':'2026-10-10','备注':'innerHTML插入form表单需审核' },
